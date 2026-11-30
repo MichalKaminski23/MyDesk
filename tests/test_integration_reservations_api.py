@@ -45,7 +45,7 @@ class ReservationsAPIIntegrationTests(SQLiteTestCase):
 
     def test_integration_security_list_reservations_without_authentication_returns_401(self):
         response = self.client.get("/api/reservations")
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.status_code, 401, response.text)
         self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
 
     def test_integration_api_create_reservation_invalid_time_range_returns_422(self):
