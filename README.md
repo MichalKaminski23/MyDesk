@@ -221,6 +221,22 @@ Workflow znajduje się w [`.github/workflows/run-tests-ci.yml`](.github/workflow
 Na runnerze Ubuntu przygotowuje Python 3.12, Node.js 22.12.0 oraz przeglądarkę Chromium wymaganą przez Playwright, a następnie wykonuje `sh ./tests/test-all.sh`, który uruchamia testy backendu i frontendu. 
 Nieudany test oznacza nieudany workflow i jest widoczny w GitHub Actions.
 
+### Ciągła integracja (CI)
+
+GitHub Actions uruchamia workflow `run-tests-ci` po zdarzeniach `push`
+i `pull_request`. Zadanie `Run tests` działa na Ubuntu
+z Pythonem 3.12 i Node.js 22.12.0. Instaluje zależności frontendu przez `npm ci`
+oraz Chromium z bibliotekami systemowymi przez `npx playwright install --with-deps chromium`.
+Następnie uruchamia `sh ./tests/test-all.sh`. Skrypt instaluje zależności
+testowe Pythona i wykonuje najpierw testy backendu, a potem testy Playwright
+z podstawionymi odpowiedziami API. [Konfiguracja workflow](https://github.com/MichalKaminski23/MyDesk/blob/main/.github/workflows/run-tests-ci.yml)
+
+W zakładce Actions wybierz
+`run-tests-ci`, otwórz przebieg dla swojego commita lub pull requesta i kliknij
+`Run tests`, aby zobaczyć logi. Błąd testu kończy zadanie niepowodzeniem.
+Jeśli testy backendu się nie powiodą, skrypt kończy działanie przed etapem
+frontendu. [Przebiegi w GitHub Actions](https://github.com/MichalKaminski23/MyDesk/actions)
+
 ## Baza danych
 
 Lokalnie używany jest SQLite (`mydesk.db`). Aby użyć PostgreSQL, ustaw w `.env`:
