@@ -216,14 +216,7 @@ npm test
 
 ### Ciągła integracja (CI)
 
-Projekt używa GitHub Actions. 
-Workflow znajduje się w [`.github/workflows/run-tests-ci.yml`](.github/workflows/run-tests-ci.yml) i uruchamia się automatycznie po każdym `push` oraz dla `pull requestów`. 
-Na runnerze Ubuntu przygotowuje Python 3.12, Node.js 22.12.0 oraz przeglądarkę Chromium wymaganą przez Playwright, a następnie wykonuje `sh ./tests/test-all.sh`, który uruchamia testy backendu i frontendu. 
-Nieudany test oznacza nieudany workflow i jest widoczny w GitHub Actions.
-
-### Ciągła integracja (CI)
-
-GitHub Actions uruchamia workflow `run-tests-ci` po zdarzeniach `push`
+GitHub Actions uruchamia workflow [`run-tests-ci`](.github/workflows/run-tests-ci.yml) po zdarzeniach `push`
 i `pull_request`. Zadanie `Run tests` działa na Ubuntu
 z Pythonem 3.12 i Node.js 22.12.0. Instaluje zależności frontendu przez `npm ci`
 oraz Chromium z bibliotekami systemowymi przez `npx playwright install --with-deps chromium`.
