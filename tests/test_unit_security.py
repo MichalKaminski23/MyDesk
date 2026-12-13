@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import TestCase
 
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.config import settings
 from app.models.user_model import User
