@@ -1,16 +1,20 @@
 # Audyt bezpieczeństwa backendu MyDesk
 
-Audyt z 13.12.2026 dla issue #41, na podstawie `main` (`63be790`).
+Audyt z 13.12.2026 dla issue #41, na podstawie `main` (`63be790`), zaktualizowany
+podczas integracji z pipelinem CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)).
 Usunięto z drzewa zależności 15 różnych zgłoszonych podatności.
-Ponowny pip-audit nie zgłasza znanych podatności. Trzy zgłoszenia Bandit
-pozostawiono jako uzasadnione fałszywe alarmy, bez wyciszania reguł.
+Ponowny `pip-audit` (zarówno dla `requirements.txt`, jak i `requirements-test.txt`)
+nie zgłasza znanych podatności. Trzy zgłoszenia Bandit potwierdzono jako uzasadnione
+fałszywe alarmy i podczas integracji z CI wyciszono wyłącznie te 3 pojedyncze miejsca
+(`# nosec B608`, `# nosec B105`), bez wyłączania reguł globalnie. Zbiorczy raport dla
+całego projektu znajduje się w [raport-bezpieczenstwa.md](raport-bezpieczenstwa.md).
 
 ## Zakres i wyniki
 
 | Narzędzie | Zakres | Przed zmianami | Po zmianach |
 | --- | --- | --- | --- |
-| Bandit 1.9.4 | Wszystkie 24 pliki Python w `app`, 947 linii kodu | 3 zgłoszenia, 0 błędów skanowania | Te same 3 zgłoszenia, 0 błędów skanowania |
-| pip-audit 2.10.1, serwis PyPI | `requirements.txt` z zależnościami przechodnimi i dodatkami | 34 pakiety, 29 wpisów w 4 pakietach | 32 pakiety, 0 zgłoszeń |
+| Bandit 1.9.4 | Wszystkie 24 pliki Python w `app`, 948 linii kodu | 3 zgłoszenia, 0 błędów skanowania | 0 nieobsłużonych zgłoszeń (3 punktowo wyciszone `# nosec`), kod wyjścia `0` |
+| pip-audit 2.10.1, serwis PyPI | `requirements.txt` oraz `requirements-test.txt` (z zależnościami przechodnimi i dodatkami) | 34 pakiety, 29 wpisów w 4 pakietach | 0 zgłoszeń (`requirements.txt` i `requirements-test.txt`), kod wyjścia `0` |
 
 Wynik pip-audit zawierał powtórzone identyfikatory: 29 wpisów odpowiada
 15 różnym podatnościom. Wyniki JSON zapisano w [backend-audit](backend-audit/).
@@ -72,12 +76,14 @@ Pełne opisy i aliasy wszystkich zgłoszeń zawiera
 
 | Identyfikator i ocena narzędzia | Miejsce | Potencjalne ryzyko | Decyzja i sposób sprawdzenia |
 | --- | --- | --- | --- |
-| B608, MEDIUM, confidence LOW | [app/database.py:19](../../app/database.py#L19) | SQL injection przy interpolacji tekstu. | Fałszywy alarm: `constraint_name` jest lokalną stałą `ex_reservations_no_active_overlap`. Funkcja nie przyjmuje danych użytkownika; sprawdzono wszystkie interpolowane wartości. Pozostawiono kod. |
-| B608, MEDIUM, confidence LOW | [app/models/reservation_model.py:32](../../app/models/reservation_model.py#L32) | SQL injection w tworzeniu triggerów SQLite. | Fałszywy alarm: `operation` pochodzi wyłącznie z krotki INSERT/UPDATE, a `exclude_self` z dwóch stałych tekstów. Dane rezerwacji nie trafiają do tekstu SQL. Testy integracyjne ograniczeń SQLite przechodzą. |
-| B105, LOW, confidence MEDIUM | [app/services/auth_service.py:41](../../app/services/auth_service.py#L41) | Hasło zapisane w kodzie. | Fałszywy alarm: `token_type: bearer` to publiczna nazwa schematu uwierzytelniania, nie poświadczenie. Token jest generowany osobno, a hasła są haszowane bcrypt. Sprawdzono użycie odpowiedzi i testy logowania. |
+| B608, MEDIUM, confidence LOW | [app/database.py:19](../../app/database.py#L19) (`:36` `# nosec B608`) | SQL injection przy interpolacji tekstu. | Fałszywy alarm: `constraint_name` jest lokalną stałą `ex_reservations_no_active_overlap`. Funkcja nie przyjmuje danych użytkownika; sprawdzono wszystkie interpolowane wartości. Punktowo wyciszono pod CI (`# nosec B608`). |
+| B608, MEDIUM, confidence LOW | [app/models/reservation_model.py:32](../../app/models/reservation_model.py#L32) (`:46` `# nosec B608`) | SQL injection w tworzeniu triggerów SQLite. | Fałszywy alarm: `operation` pochodzi wyłącznie z krotki INSERT/UPDATE, a `exclude_self` z dwóch stałych tekstów. Dane rezerwacji nie trafiają do tekstu SQL. Testy integracyjne ograniczeń SQLite przechodzą. Punktowo wyciszono pod CI (`# nosec B608`). |
+| B105, LOW, confidence MEDIUM | [app/services/auth_service.py:41](../../app/services/auth_service.py#L41) (`# nosec B105`) | Hasło zapisane w kodzie. | Fałszywy alarm: `token_type: bearer` to publiczna nazwa schematu uwierzytelniania, nie poświadczenie. Token jest generowany osobno, a hasła są haszowane bcrypt. Sprawdzono użycie odpowiedzi i testy logowania. Punktowo wyciszono pod CI (`# nosec B105`). |
 
-Ponowny Bandit zwraca kod 1 z powodu tych trzech wpisów, a nie błąd wykonania.
-Nie dodawano `nosec`, listy pomijanych reguł ani wyjątków pip-audit.
+Podczas początkowego audytu (wyniki w `backend-audit/bandit-after.json`) Bandit zwracał kod `1`
+z powodu tych trzech wpisów. Podczas integracji z CI dodano wyłącznie 3 punktowe adnotacje
+`# nosec` ze wskazaniem konkretnego identyfikatora reguły (`B608`, `B105`), bez globalnego
+pomijania reguł ani wyjątków `pip-audit`, dzięki czemu `bandit -r app` kończy się kodem `0`.
 Ponownej oceny wymaga wprowadzenie danych z zewnątrz do wymienionych zapytań.
 
 ## Aktualizacje i zgodność
@@ -123,24 +129,13 @@ Skany nie stanowią potwierdzenia braku wszystkich możliwych podatności.
 
 ## Odtworzenie
 
-Z katalogu repozytorium utwórz osobne środowisko i zainstaluj narzędzia:
+Z katalogu repozytorium utwórz osobne środowisko i zainstaluj narzędzia z
+[`requirements-security.txt`](../../requirements-security.txt):
 
 ```sh
-python -m venv .venv-audit
-# Windows: .venv-audit/Scripts/python.exe; Linux: .venv-audit/bin/python
-.venv-audit/Scripts/python.exe -m pip install bandit==1.9.4 pip-audit==2.10.1
-.venv-audit/Scripts/python.exe -m bandit -r app -f json -o bandit.json
-.venv-audit/Scripts/python.exe -m pip_audit -r requirements.txt -f json -o pip-audit.json
-```
-
-Testy w środowisku aplikacji:
-
-```sh
-python -m pip install -r requirements-test.txt
-python -m pip check
-python -m unittest discover -s tests -t . -v
-cd frontend
-npm ci
-npx playwright install chromium
-npm run test:integration
+python -m venv .venv-security
+# Windows: .venv-security/Scripts/python.exe; Linux: .venv-security/bin/python
+.venv-security/Scripts/python.exe -m pip install -r requirements-security.txt
+.venv-security/Scripts/python.exe -m bandit -r app -f json -o bandit.json
+.venv-security/Scripts/python.exe -m pip_audit -r requirements-test.txt -f json -o pip-audit.json
 ```

@@ -1,0 +1,7 @@
+# Narzędzia SAST i SCA dla backendu (Python) oraz frontendu (Semgrep)
+bandit==1.9.4
+pip-audit==2.10.1
+semgrep==1.188.0; sys_platform != "win32"
+
+# Skanowanie zależności frontendu (SCA):
+# npm audit jest częścią npm 10.9.0 (dostarczanego z Node.js 22.12.0 w CI).

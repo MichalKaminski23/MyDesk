@@ -74,3 +74,11 @@ npm ls vite
 npm run build
 npm test
 ```
+
+## Integracja z CI i raport zbiorczy
+
+Skanowanie Semgrep (`1.188.0` przypięte w [`requirements-security.txt`](../../requirements-security.txt))
+oraz `npm audit` (w ramach `npm 10.9.0` dostarczanego z Node.js `22.12.0`) zostały zintegrowane
+z workflow [`CI`](../../.github/workflows/ci.yml) w zadaniu `Security checks` (uruchamianym przy
+każdym `push` i `pull_request`). Zbiorczy raport dla całego projektu (frontend + backend) znajduje
+się w [raport-bezpieczenstwa.md](raport-bezpieczenstwa.md).

@@ -43,4 +43,4 @@ def ensure_sqlite_reservation_constraints(metadata, connection, **kwargs):
             BEGIN
                 SELECT RAISE(ABORT, 'Resource is already booked in this time slot.');
             END
-        """)
+        """)  # nosec B608
