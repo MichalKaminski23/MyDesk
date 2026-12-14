@@ -162,7 +162,7 @@ Testy backendu obejmują:
   i [test_unit_security.py](tests/test_unit_security.py),
 - 18 testów integracyjnych z [test_integration_database.py](tests/test_integration_database.py)
   i [test_integration_reservations_api.py](tests/test_integration_reservations_api.py),
-- 9 scenariuszy bezpieczeństwa z [test_security_authentication.py](tests/test_security_authentication.py),
+- 11 scenariuszy bezpieczeństwa z [test_security_authentication.py](tests/test_security_authentication.py),
   [test_security_authorization.py](tests/test_security_authorization.py) i
   [test_security_data.py](tests/test_security_data.py),
 - 1 test endpointu `/health` z [test_unit_health_endpoint.py](tests/test_unit_health_endpoint.py),
@@ -229,6 +229,9 @@ W zakładce Actions wybierz
 `Run tests`, aby zobaczyć logi. Błąd testu kończy zadanie niepowodzeniem.
 Jeśli testy backendu się nie powiodą, skrypt kończy działanie przed etapem
 frontendu. [Przebiegi w GitHub Actions](https://github.com/MichalKaminski23/MyDesk/actions)
+
+Raporty skanowania bezpieczeństwa: [backend](docs/security/05-backend.md)
+i [frontend](docs/security/04-frontend.md).
 
 ## Baza danych
 
