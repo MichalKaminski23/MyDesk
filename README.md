@@ -216,22 +216,101 @@ npm test
 
 ### Ciągła integracja (CI)
 
-GitHub Actions uruchamia workflow [`run-tests-ci`](.github/workflows/run-tests-ci.yml) po zdarzeniach `push`
-i `pull_request`. Zadanie `Run tests` działa na Ubuntu
-z Pythonem 3.12 i Node.js 22.12.0. Instaluje zależności frontendu przez `npm ci`
-oraz Chromium z bibliotekami systemowymi przez `npx playwright install --with-deps chromium`.
-Następnie uruchamia `sh ./tests/test-all.sh`. Skrypt instaluje zależności
-testowe Pythona i wykonuje najpierw testy backendu, a potem testy Playwright
-z podstawionymi odpowiedziami API. [Konfiguracja workflow](https://github.com/MichalKaminski23/MyDesk/blob/main/.github/workflows/run-tests-ci.yml)
+GitHub Actions uruchamia workflow [`CI`](.github/workflows/ci.yml) po zdarzeniach `push`
+i `pull_request`. Workflow uruchamia równolegle dwa zadania na Ubuntu z Pythonem 3.12
+i Node.js 22.12.0 (`npm 10.9.0`):
+
+- **`Run tests`** — instaluje zależności frontendu przez `npm ci` oraz Chromium
+  z bibliotekami systemowymi przez `npx playwright install --with-deps chromium`,
+  a następnie uruchamia `sh ./tests/test-all.sh` (testy backendu i testy Playwright
+  z podstawionymi odpowiedziami API).
+- **`Security checks`** — instaluje narzędzia bezpieczeństwa z
+  [`requirements-security.txt`](requirements-security.txt) i uruchamia skany SAST oraz SCA
+  dla backendu i frontendu (szczegóły poniżej).
+
+[Konfiguracja workflow](https://github.com/MichalKaminski23/MyDesk/blob/main/.github/workflows/ci.yml)
 
 W zakładce Actions wybierz
-`run-tests-ci`, otwórz przebieg dla swojego commita lub pull requesta i kliknij
-`Run tests`, aby zobaczyć logi. Błąd testu kończy zadanie niepowodzeniem.
-Jeśli testy backendu się nie powiodą, skrypt kończy działanie przed etapem
-frontendu. [Przebiegi w GitHub Actions](https://github.com/MichalKaminski23/MyDesk/actions)
+`CI`, otwórz przebieg dla swojego commita lub pull requesta i kliknij
+`Run tests` lub `Security checks`, aby zobaczyć logi. Błąd testu lub wykrycie
+podatności kończy zadanie niepowodzeniem. Jeśli testy backendu się nie powiodą,
+skrypt kończy działanie przed etapem frontendu.
+[Przebiegi w GitHub Actions](https://github.com/MichalKaminski23/MyDesk/actions)
 
-Raporty skanowania bezpieczeństwa: [backend](docs/security/05-backend.md)
-i [frontend](docs/security/04-frontend.md).
+## Kontrola bezpieczeństwa
+
+Projekt wykorzystuje automatyczną statyczną analizę kodu (SAST / lintery bezpieczeństwa)
+oraz analizę zależności (SCA) zarówno dla backendu, jak i frontendu. Wersje narzędzi
+Pythonowych są przypięte w pliku [`requirements-security.txt`](requirements-security.txt).
+
+### Wykorzystane narzędzia i zakres analizy
+
+| Narzędzie | Wersja | Typ | Co jest analizowane |
+| --- | --- | --- | --- |
+| Bandit | `1.9.4` | Linter bezpieczeństwa (SAST) | Kod źródłowy backendu Python w katalogu `app/` |
+| `pip-audit` | `2.10.1` | Skaner zależności (SCA) | Zależności produkcyjne i testowe (wraz z przechodnimi) z `requirements-test.txt` (obejmuje `requirements.txt`) |
+| Semgrep CE | `1.188.0` | Linter bezpieczeństwa (SAST) | Kod frontendu w katalogu `frontend/` wraz z `frontend/tests/app.spec.ts` (zestawy reguł `p/default` i `p/security-audit`, z wykluczeniem `node_modules`, `dist`, `test-results`, `playwright-report`) |
+| `npm audit` | część `npm 10.9.0` (Node.js `22.12.0` w CI) | Skaner zależności (SCA) | Wszystkie zależności frontendu (w tym `dev` i `optional`) z `frontend/package-lock.json` |
+
+### Jak uruchomić analizy lokalnie
+
+Utwórz osobne środowisko i zainstaluj narzędzia z `requirements-security.txt`:
+
+```sh
+python -m venv .venv-security
+# Linux / macOS / WSL:
+.venv-security/bin/python -m pip install -r requirements-security.txt
+# Windows (Git Bash / PowerShell — instaluje Bandit i pip-audit; Semgrep wymaga Linux/WSL):
+.venv-security/Scripts/python.exe -m pip install -r requirements-security.txt
+```
+
+Skanowanie backendu (Bandit + `pip-audit`):
+
+```sh
+# Linux / macOS / WSL:
+.venv-security/bin/bandit -r app
+.venv-security/bin/pip-audit -r requirements-test.txt
+
+# Windows:
+.venv-security/Scripts/bandit.exe -r app
+.venv-security/Scripts/pip-audit.exe -r requirements-test.txt
+```
+
+Skanowanie frontendu — SAST (Semgrep w Linux / macOS / WSL):
+
+```sh
+mkdir -p /tmp/semgrep-rules
+curl -fsSL https://semgrep.dev/c/p/default -o /tmp/semgrep-rules/default.yml
+curl -fsSL https://semgrep.dev/c/p/security-audit -o /tmp/semgrep-rules/security-audit.yml
+.venv-security/bin/semgrep scan \
+  --error --strict --metrics=off --disable-version-check --no-rewrite-rule-ids \
+  --config /tmp/semgrep-rules/default.yml \
+  --config /tmp/semgrep-rules/security-audit.yml \
+  --exclude node_modules --exclude dist --exclude test-results --exclude playwright-report \
+  frontend frontend/tests/app.spec.ts
+```
+
+Skanowanie frontendu — SCA (`npm audit`):
+
+```sh
+cd frontend
+npm ci
+npm audit --include=dev --include=optional
+```
+
+### Uruchamianie w CI
+
+Wszystkie powyższe kontrole bezpieczeństwa są uruchamiane automatycznie w workflow
+[`CI`](.github/workflows/ci.yml) w zadaniu **`Security checks`** przy każdym zdarzeniu
+`push` oraz `pull_request` (na tych samych zdarzeniach co testy funkcjonalne).
+Wykrycie podatności przez którekolwiek z narzędzi (Bandit, `pip-audit`, Semgrep
+z flagą `--error`, `npm audit`) kończy przebieg CI błędem.
+
+### Raporty z kontroli bezpieczeństwa
+
+- Zbiorczy raport bezpieczeństwa (Etap 5): [raport-bezpieczenstwa.md](docs/security/raport-bezpieczenstwa.md)
+- Szczegółowe audyty składowe: [backend](docs/security/05-backend.md)
+  i [frontend](docs/security/04-frontend.md).
 
 ## Baza danych
 

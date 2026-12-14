@@ -38,5 +38,5 @@ def login_user(db: Session, email: str, password: str) -> dict[str, str]:
 
     return {
         "access_token": create_access_token(data={"sub": user.email, "role": user.role}),
-        "token_type": "bearer",
+        "token_type": "bearer",  # nosec B105
     }

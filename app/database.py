@@ -33,7 +33,7 @@ def ensure_postgresql_reservation_constraints() -> None:
                         WHERE (status = 'active');
                     END IF;
                 END $$;
-                """))
+                """))  # nosec B608
 
 
 def get_db():
