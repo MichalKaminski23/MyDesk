@@ -14,9 +14,6 @@ __pycache__/
 .env.local
 *.env
 
-*.sqlite3
-*.db
-
 .vscode/
 .idea/
 .DS_Store

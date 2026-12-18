@@ -2,13 +2,13 @@ from datetime import datetime
 
 from sqlalchemy.exc import IntegrityError
 
-from tests.database_support import SQLiteTestCase
+from tests.database_support import PostgreSQLTestCase
 
 from app.models import Reservation, Resource, User
 from app.database import Base
 
 
-class DatabaseConstraintIntegrationTests(SQLiteTestCase):
+class DatabaseConstraintIntegrationTests(PostgreSQLTestCase):
     def setUp(self):
         super().setUp()
         self.db = self.session()
@@ -32,16 +32,16 @@ class DatabaseConstraintIntegrationTests(SQLiteTestCase):
         self.db.rollback()
 
     def test_integration_database_user_email_duplicate_and_missing_values_are_rejected(self):
-        self.assert_rejected(User(**self.user_data), r"UNIQUE constraint failed: users\.email")
+        self.assert_rejected(User(**self.user_data), r"ix_users_email")
         self.assert_rejected(
             User(**{**self.user_data, "email": None}),
-            r"NOT NULL constraint failed: users\.email",
+            r'null value in column "email"',
         )
 
     def test_integration_database_resource_duplicate_name_is_rejected(self):
         self.assert_rejected(
             Resource(name=self.desk.name, type="room", capacity=4),
-            r"UNIQUE constraint failed: resources\.name",
+            r"ix_resources_name",
         )
 
     def test_integration_database_resource_non_positive_capacity_is_rejected(self):
@@ -65,24 +65,24 @@ class DatabaseConstraintIntegrationTests(SQLiteTestCase):
             "status": "active", **overrides,
         })
 
-    def test_integration_database_sqlite_overlap_constraint_survives_repeated_schema_initialization(self):
+    def test_integration_database_postgresql_overlap_constraint_survives_repeated_schema_initialization(self):
         Base.metadata.create_all(self.engine)
         self.db.add(self.reservation(9, 11))
         self.db.commit()
-        self.assert_rejected(self.reservation(10, 12), "Resource is already booked")
+        self.assert_rejected(self.reservation(10, 12), "ex_reservations_no_active_overlap")
         self.assertEqual(self.db.query(Reservation).count(), 1)
 
-    def test_integration_database_sqlite_update_cannot_overlap_another_reservation(self):
+    def test_integration_database_postgresql_update_cannot_overlap_another_reservation(self):
         first, second = self.reservation(9, 11), self.reservation(12, 14)
         self.db.add_all([first, second])
         self.db.commit()
         second.start_time = datetime(2099, 1, 5, 10)
-        with self.assertRaisesRegex(IntegrityError, "Resource is already booked"):
+        with self.assertRaisesRegex(IntegrityError, "ex_reservations_no_active_overlap"):
             self.db.commit()
         self.db.rollback()
         self.assertEqual(second.start_time, datetime(2099, 1, 5, 12))
 
-    def test_integration_database_sqlite_allows_adjacent_cancelled_and_other_resource_reservations(self):
+    def test_integration_database_postgresql_allows_adjacent_cancelled_and_other_resource_reservations(self):
         other = Resource(name="Desk B1", type="desk", capacity=1)
         self.db.add(other)
         self.db.commit()
@@ -94,12 +94,12 @@ class DatabaseConstraintIntegrationTests(SQLiteTestCase):
         self.db.commit()
         self.assertEqual(self.db.query(Reservation).count(), 4)
 
-    def test_integration_database_sqlite_cannot_reactivate_cancelled_conflicting_reservation(self):
+    def test_integration_database_postgresql_cannot_reactivate_cancelled_conflicting_reservation(self):
         cancelled = self.reservation(10, 12, status="cancelled")
         self.db.add_all([self.reservation(9, 11), cancelled])
         self.db.commit()
         cancelled.status = "active"
-        with self.assertRaisesRegex(IntegrityError, "Resource is already booked"):
+        with self.assertRaisesRegex(IntegrityError, "ex_reservations_no_active_overlap"):
             self.db.commit()
         self.db.rollback()
         self.assertEqual(cancelled.status, "cancelled")

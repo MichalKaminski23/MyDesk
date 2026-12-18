@@ -1,18 +1,51 @@
 import { spawn } from 'node:child_process';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
-// Uses its own processes, ports and disposable database, never the user's .env.
+// Uses its own processes, ports and the dedicated PostgreSQL TEST_DATABASE_URL.
 const frontend = fileURLToPath(new URL('..', import.meta.url));
 const root = path.resolve(frontend, '..');
 const output = path.join(frontend, 'test-results');
-const db = path.join(output, `integration-${Date.now()}.db`);
 await mkdir(output, { recursive: true });
 const children = [];
 let browser;
 let logs = '';
+
+async function resolveTestDatabaseUrl() {
+  if (process.env.TEST_DATABASE_URL) {
+    return process.env.TEST_DATABASE_URL;
+  }
+  try {
+    const envContent = await readFile(path.join(root, '.env'), 'utf8');
+    for (const rawLine of envContent.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.startsWith('TEST_DATABASE_URL=')) {
+        return line.slice('TEST_DATABASE_URL='.length).trim();
+      }
+    }
+  } catch {
+    // .env is optional when TEST_DATABASE_URL is provided in the environment
+  }
+  throw new Error(
+    'TEST_DATABASE_URL must be set in the environment or .env (e.g. postgresql+psycopg2://mydesk_user:change_me@localhost:5432/mydesk_test).'
+  );
+}
+
+function runAndWait(executable, args, cwd, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', data => { stderr += data; });
+    child.on('error', reject);
+    child.on('exit', code => {
+      if (code === 0) return resolve();
+      reject(new Error(`Command failed (${code}): ${stderr}`));
+    });
+  });
+}
+
 function run(executable, args, cwd, env) {
   const child = spawn(executable, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', data => { logs = (logs + data).slice(-12000); });
@@ -31,14 +64,25 @@ async function ready(url, child) {
 }
 
 try {
+  const testDatabaseUrl = await resolveTestDatabaseUrl();
+  if (!testDatabaseUrl.startsWith('postgresql')) {
+    throw new Error('TEST_DATABASE_URL must use PostgreSQL (e.g. postgresql+psycopg2://...).');
+  }
   const python = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const backend = run(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '18000'], root, {
-    DATABASE_URL: `sqlite:///${db.replaceAll('\\', '/')}`,
+  const backendEnv = {
+    DATABASE_URL: testDatabaseUrl,
     SECRET_KEY: 'isolated-integration-test-secret-never-for-production',
     ALGORITHM: 'HS256', ACCESS_TOKEN_EXPIRE_MINUTES: '60', ALLOWED_ORIGINS: 'http://127.0.0.1:15173',
     SEED_ADMIN_EMAIL: 'qa-admin@mydesk.pl', SEED_ADMIN_PASSWORD: 'Integration123!', SEED_ADMIN_PHONE: '123456789',
     SEED_EMPLOYEE_EMAIL: 'qa@mydesk.pl', SEED_EMPLOYEE_PASSWORD: 'Integration123!', SEED_EMPLOYEE_PHONE: '123456789',
-  });
+  };
+  await runAndWait(
+    python,
+    ['-c', 'from app.database import Base, engine; import app.models; Base.metadata.drop_all(engine); engine.dispose()'],
+    root,
+    backendEnv,
+  );
+  const backend = run(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '18000'], root, backendEnv);
   await ready('http://127.0.0.1:18000/health', backend);
   const vite = run(process.execPath, [path.join(frontend, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '15173'], frontend, { API_PROXY_TARGET: 'http://127.0.0.1:18000' });
   await ready('http://127.0.0.1:15173', vite);
@@ -106,5 +150,4 @@ try {
     child.once('exit', resolve);
     child.kill();
   })));
-  await rm(db, { force: true });
 }

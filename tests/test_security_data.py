@@ -43,8 +43,6 @@ class DataSecurityTests(SecurityAPITestCase):
 
 
 class ConcurrentReservationSecurityTests(SecurityAPITestCase):
-    file_database = True
-
     def test_security_data_concurrent_requests_create_only_one_active_reservation(self):
         barrier = Barrier(2, timeout=10)
         find_conflict = reservation_service._find_conflict
