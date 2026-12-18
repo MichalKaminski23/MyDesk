@@ -1,13 +1,17 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.reservation_model import Reservation
 from app.models.resource_model import Resource
 from app.models.user_model import User
+
+
+def _lock_resource(db: Session, resource_id: int) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(1, resource_id)))
 
 
 def _commit_reservation_changes(db: Session) -> None:
@@ -69,6 +73,7 @@ def create_reservation(
             detail="Resource is already booked in this time slot.",
         )
 
+    _lock_resource(db, resource_id)
     reservation = Reservation(
         user_id=current_user.id,
         resource_id=resource_id,
@@ -121,6 +126,7 @@ def create_recurring_reservations(
             detail="No occurrence matches the selected weekdays.",
         )
 
+    _lock_resource(db, resource_id)
     db.add_all(occurrences)
     _commit_reservation_changes(db)
     for reservation in occurrences:
@@ -180,6 +186,7 @@ def update_reservation(
             detail="Resource is already booked in this time slot.",
         )
 
+    _lock_resource(db, new_resource_id)
     reservation.resource_id = new_resource_id
     reservation.start_time = new_start_time
     reservation.end_time = new_end_time

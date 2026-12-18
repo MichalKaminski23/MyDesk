@@ -1,32 +1,18 @@
 from fastapi.testclient import TestClient
 from unittest.mock import patch
-from tempfile import TemporaryDirectory
-from pathlib import Path
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-from tests.database_support import SQLiteTestCase
-from app.database import Base, get_db
+from tests.database_support import PostgreSQLTestCase
+from app.database import get_db
 from app.main import app
 from app.models import User, Resource
 from app.security import LoginRateLimiter, create_access_token, get_password_hash
 
 
-class SecurityAPITestCase(SQLiteTestCase):
+class SecurityAPITestCase(PostgreSQLTestCase):
     password = "Secure123!"
-    file_database = False
 
     def setUp(self):
         super().setUp()
-        if self.file_database:
-            directory = TemporaryDirectory(prefix="mydesk-security-")
-            self.addCleanup(directory.cleanup)
-            path = (Path(directory.name) / "test.db").as_posix()
-            self.engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
-            self.addCleanup(self.engine.dispose)
-            Base.metadata.create_all(self.engine)
-            self.session = sessionmaker(bind=self.engine)
         with self.session() as db:
             password_hash = get_password_hash(self.password)
             users = [

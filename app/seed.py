@@ -90,7 +90,7 @@ def seed_data():
         tomorrow_start = (datetime.now() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
         tomorrow_end = tomorrow_start.replace(hour=17, minute=0)
 
-        if employee_user:
+        if employee_user and desks_and_rooms and db.query(Reservation).first() is None:
             db.refresh(employee_user)
             sample_reservation = Reservation(
                 user_id=employee_user.id,

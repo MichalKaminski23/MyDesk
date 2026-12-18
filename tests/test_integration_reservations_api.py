@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 
-from tests.database_support import SQLiteTestCase
+from tests.database_support import PostgreSQLTestCase
 
 from app.database import get_db
 from app.main import app
@@ -10,7 +10,7 @@ from app.models import Reservation, Resource, User
 from app.security import create_access_token, get_password_hash
 
 
-class ReservationsAPIIntegrationTests(SQLiteTestCase):
+class ReservationsAPIIntegrationTests(PostgreSQLTestCase):
     def setUp(self):
         super().setUp()
         user = User(

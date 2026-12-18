@@ -11,6 +11,20 @@ jobs:
   test:
     name: Run tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mydesk_test
+          POSTGRES_PASSWORD: mydesk_test_password
+          POSTGRES_DB: mydesk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U mydesk_test -d mydesk_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -34,6 +48,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run backend and frontend tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg2://mydesk_test:mydesk_test_password@127.0.0.1:5432/mydesk_test
         run: sh ./tests/test-all.sh
 
   security:

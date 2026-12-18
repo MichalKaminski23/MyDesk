@@ -6,12 +6,13 @@ System rezerwacji biurek i sal konferencyjnych.
 
 - Backend: Python, FastAPI, SQLAlchemy
 - Frontend: React, TypeScript, Vite
-- Baza danych: SQLite lokalnie, PostgreSQL produkcyjnie
+- Baza danych: PostgreSQL
 
 ## Wymagania
 
 - Python 3.10+
 - Node.js 22.12+ i npm
+- PostgreSQL 16+ (z dostępnym rozszerzeniem `btree_gist`)
 - Git Bash, Linux lub macOS (skrypty używają `sh`)
 - `curl` (potrzebny przez `start-all.sh` do sprawdzenia gotowości backendu)
 
@@ -56,7 +57,8 @@ cp .env.example .env
 Następnie sprawdź wartości w `.env`, szczególnie:
 
 ```env
-DATABASE_URL=sqlite:///./mydesk.db
+DATABASE_URL=postgresql+psycopg2://mydesk_user:change_me@localhost:5432/mydesk_db
+TEST_DATABASE_URL=postgresql+psycopg2://mydesk_user:change_me@localhost:5432/mydesk_test
 SECRET_KEY=your-secret-key-at-least-32-characters
 SEED_ADMIN_EMAIL=admin@mydesk.pl
 SEED_ADMIN_PASSWORD=Admin123!
@@ -220,10 +222,11 @@ GitHub Actions uruchamia workflow [`CI`](.github/workflows/ci.yml) po zdarzeniac
 i `pull_request`. Workflow uruchamia równolegle dwa zadania na Ubuntu z Pythonem 3.12
 i Node.js 22.12.0 (`npm 10.9.0`):
 
-- **`Run tests`** — instaluje zależności frontendu przez `npm ci` oraz Chromium
-  z bibliotekami systemowymi przez `npx playwright install --with-deps chromium`,
-  a następnie uruchamia `sh ./tests/test-all.sh` (testy backendu i testy Playwright
-  z podstawionymi odpowiedziami API).
+- **`Run tests`** — uruchamia usługę `postgres:16-alpine` dla testów backendu,
+  instaluje zależności frontendu przez `npm ci` oraz Chromium z bibliotekami
+  systemowymi przez `npx playwright install --with-deps chromium`, a następnie
+  uruchamia `sh ./tests/test-all.sh` (testy backendu na PostgreSQL i testy
+  Playwright z podstawionymi odpowiedziami API).
 - **`Security checks`** — instaluje narzędzia bezpieczeństwa z
   [`requirements-security.txt`](requirements-security.txt) i uruchamia skany SAST oraz SCA
   dla backendu i frontendu (szczegóły poniżej).
@@ -314,12 +317,52 @@ z flagą `--error`, `npm audit`) kończy przebieg CI błędem.
 
 ## Baza danych
 
-Lokalnie używany jest SQLite (`mydesk.db`). Aby użyć PostgreSQL, ustaw w `.env`:
+Aplikacja i testy backendu korzystają z **PostgreSQL** (sterownik
+`psycopg2-binary` znajduje się w `requirements.txt`).
 
-```env
-DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/mydesk
+### Uruchomienie PostgreSQL w Dockerze (zalecane)
+
+Kontener z bazą tworzy automatycznie obie bazy (`mydesk_db` i `mydesk_test`)
+oraz włącza rozszerzenie `btree_gist` (skrypt
+[`docker/postgres/init.sql`](docker/postgres/init.sql)):
+
+```sh
+docker compose up -d db
 ```
 
-Sterownik PostgreSQL znajduje się w `requirements.txt`. Przed uruchomieniem
-trzeba utworzyć bazę `mydesk`. Dane SQLite nie są automatycznie przenoszone do
-PostgreSQL.
+Po uruchomieniu sprawdź, czy kontener ma status `healthy` (`docker compose ps`).
+
+### Ręczna konfiguracja lokalnego PostgreSQL
+
+Jeśli uruchamiasz PostgreSQL bez Dockera, utwórz użytkownika oraz dwie osobne
+bazy danych (aplikacyjną i testową), np. w `psql`:
+
+```sql
+CREATE USER mydesk_user WITH PASSWORD 'change_me';
+CREATE DATABASE mydesk_db OWNER mydesk_user;
+CREATE DATABASE mydesk_test OWNER mydesk_user;
+```
+
+Jeśli użytkownik aplikacji nie ma uprawnień superusera, włącz rozszerzenie
+`btree_gist` (wymagane przez ograniczenie wykluczające nakładające się
+rezerwacje `ex_reservations_no_active_overlap`) w obu bazach jako administrator
+PostgreSQL:
+
+```sql
+\c mydesk_db
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+\c mydesk_test
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+```
+
+Następnie ustaw oba adresy w `.env`:
+
+```env
+DATABASE_URL=postgresql+psycopg2://mydesk_user:change_me@localhost:5432/mydesk_db
+TEST_DATABASE_URL=postgresql+psycopg2://mydesk_user:change_me@localhost:5432/mydesk_test
+```
+
+Tabele, ograniczenia oraz dane startowe (`seed_data`) tworzą się automatycznie
+przy starcie backendu. Testy automatycznie czyszczą wyłącznie bazę wskazaną
+przez `TEST_DATABASE_URL`.
