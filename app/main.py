@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from app.database import Base, engine, ensure_postgresql_reservation_constraints
 from app.config import settings
 import app.models
@@ -41,3 +43,7 @@ app.include_router(auth_router.router)
 app.include_router(resources_router.router)
 app.include_router(reservations_router.router)
 app.include_router(user_router.router)
+
+FRONTEND_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if (FRONTEND_DIST_DIR / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST_DIR, html=True), name="frontend")
